@@ -1,0 +1,66 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Apps Script /exec link"
+        required: true
+      app_name:
+        description: "App name on the phone"
+        required: true
+        default: "CNF OFFICE"
+      logo_file:
+        description: "Logo file at repo root, e.g. logo.png (blank = default logo)"
+        required: false
+        default: ""
+      version_name:
+        description: "Version name"
+        required: false
+        default: "1.5"
+      version_code:
+        description: "Version code (6 or higher updates the installed app)"
+        required: false
+        default: "6"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip sources
+        run: unzip -q CNF-GITHUB-APK.zip -d src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "SDK_BT=$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_ENV"
+          echo "SDK_PLATFORM=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+
+      - name: Pillow
+        run: pip install pillow
+
+      - name: Build
+        working-directory: src/mobile
+        env:
+          APP_URL: ${{ inputs.app_url }}
+          APP_NAME: ${{ inputs.app_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          APK_NAME: app
+        run: |
+          LOGO=""
+          if [ -n "${{ inputs.logo_file }}" ]; then LOGO="../../${{ inputs.logo_file }}"; fi
+          LOGO="$LOGO" ./build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: src/mobile/build/app.apk
