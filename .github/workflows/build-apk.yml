@@ -14,6 +14,10 @@ on:
         description: "Logo file at repo root, e.g. logo.png (blank = default logo)"
         required: false
         default: ""
+      package_name:
+        description: "Package name, unique per company, e.g. com.charu.app (blank = default)"
+        required: false
+        default: ""
       version_name:
         description: "Version name"
         required: false
@@ -41,7 +45,7 @@ jobs:
         run: |
           SDKMAN="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMAN" || SDKMAN="$(command -v sdkmanager)"
-          yes | "$SDKMAN" --licenses > /dev/null || true
+          yes | "$SDKMAN" --licenses > /dev/null
           "$SDKMAN" "platforms;android-34" "build-tools;34.0.0" > /dev/null
           echo "SDK_BT=$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_ENV"
           echo "SDK_PLATFORM=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
@@ -60,7 +64,7 @@ jobs:
         run: |
           LOGO=""
           if [ -n "${{ inputs.logo_file }}" ]; then LOGO="../../${{ inputs.logo_file }}"; fi
-          LOGO="$LOGO" ./build.sh
+          LOGO="$LOGO" PACKAGE="${{ inputs.package_name }}" ./build.sh
 
       - uses: actions/upload-artifact@v4
         with:
