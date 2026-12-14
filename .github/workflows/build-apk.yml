@@ -4,24 +4,24 @@ on:
   workflow_dispatch:
     inputs:
       app_url:
-        description: "Apps Script /exec link"
+        description: "Web app link (the .../exec URL)"
         required: true
       app_name:
-        description: "App name on the phone"
+        description: "App name shown on the phone"
         required: true
         default: "CNF OFFICE"
-      logo_file:
-        description: "Logo file at repo root, e.g. logo.png (blank = default logo)"
+      logo_path:
+        description: "Logo file in the repo, e.g. mobile/logo.png (blank = keep current icons)"
         required: false
         default: ""
       version_name:
         description: "Version name"
         required: false
-        default: "1.5"
+        default: "1.4"
       version_code:
-        description: "Version code (6 or higher updates the installed app)"
+        description: "Version code (must be higher than the installed app for an update)"
         required: false
-        default: "6"
+        default: "5"
 
 jobs:
   build:
@@ -29,38 +29,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip sources
-        run: unzip -q CNF-GITHUB-APK.zip -d src
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Android SDK
+      - name: Android SDK pieces
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          SDKMAN="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMAN" || SDKMAN="$(command -v sdkmanager)"
+          printf 'y\n%.0s' {1..100} > "$RUNNER_TEMP/licenses.txt"
+          "$SDKMAN" --licenses < "$RUNNER_TEMP/licenses.txt"
+          "$SDKMAN" "platforms;android-34" "build-tools;34.0.0"
+          test -d "$ANDROID_HOME/build-tools/34.0.0"
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
           echo "SDK_BT=$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_ENV"
           echo "SDK_PLATFORM=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
 
       - name: Pillow
         run: pip install pillow
 
+      - name: Signing key
+        env:
+          KEY_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEY_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            printf '%s' "$KEY_B64" | base64 -d > mobile/release.jks
+            echo "KS=release.jks" >> "$GITHUB_ENV"
+            if [ -n "$KEY_PASS" ]; then
+              echo "KSPASS=$KEY_PASS" >> "$GITHUB_ENV"
+            fi
+          fi
+
       - name: Build
-        working-directory: src/mobile
+        working-directory: mobile
         env:
           APP_URL: ${{ inputs.app_url }}
           APP_NAME: ${{ inputs.app_name }}
+          LOGO: ${{ inputs.logo_path }}
           VERSION_NAME: ${{ inputs.version_name }}
           VERSION_CODE: ${{ inputs.version_code }}
           APK_NAME: app
-        run: |
-          LOGO=""
-          if [ -n "${{ inputs.logo_file }}" ]; then LOGO="../../${{ inputs.logo_file }}"; fi
-          LOGO="$LOGO" ./build.sh
+        run: ./build.sh
 
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: src/mobile/build/app.apk
+          path: mobile/build/app.apk
